@@ -1,39 +1,39 @@
 {
-  "name": "Rotas de Bicicleta para Entregas",
-  "short_name": "Rotas Bike",
-  "description": "Navegação de bicicleta para entregadores: rota de bike, paradas de entrega, voz em português e painel do dia.",
-  "lang": "pt-BR",
-  "start_url": "./index.html",
-  "scope": "./",
-  "display": "standalone",
-  "orientation": "portrait",
-  "theme_color": "#063c20",
   "background_color": "#063c20",
+  "description": "Navegação em português para bike, moto, carro, caminhão, ônibus e a pé: sugestões de endereço, voz 200 metros antes, avisos de semáforo e morro, paradas de entrega, música do aparelho e painel do dia.",
+  "display": "standalone",
   "icons": [
     {
+      "purpose": "any",
+      "sizes": "192x192",
       "src": "icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any"
+      "type": "image/png"
     },
     {
+      "purpose": "any",
+      "sizes": "512x512",
       "src": "icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any"
+      "type": "image/png"
     },
     {
-      "src": "icon-maskable-192.png",
+      "purpose": "maskable",
       "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "maskable"
+      "src": "icon-maskable-192.png",
+      "type": "image/png"
     },
     {
-      "src": "icon-maskable-512.png",
+      "purpose": "maskable",
       "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "maskable"
+      "src": "icon-maskable-512.png",
+      "type": "image/png"
     }
   ],
+  "lang": "pt-BR",
+  "name": "Rotas para Entregas",
+  "orientation": "portrait",
+  "scope": "./",
+  "short_name": "Rotas",
+  "start_url": "./index.html",
+  "theme_color": "#063c20",
   "id": "./index.html"
 }
