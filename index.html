@@ -74,7 +74,7 @@ body.dark #btnMarkOrigin{background:#1e3a28;color:#9fe3bb}
 body.dark #gpsHelp{background:#3a2f10;color:#fff3d6}
 body.helpOn #mini{visibility:hidden}
 #btnGpsHelpClose{position:absolute;top:6px;right:6px;min-height:40px;min-width:40px;padding:4px;background:transparent;font-size:17px}
-#gpsHelp p{margin:0 0 10px;font-weight:700;line-height:1.4;font-size:14.5px;padding-right:34px}
+#gpsHelp p{margin:0 0 10px;font-weight:700;line-height:1.45;font-size:14.5px;padding-right:34px;white-space:pre-line}
 #gpsHelp .row button{font-size:13.5px;min-height:52px;min-width:0}
 #pickBar{position:fixed;left:10px;right:10px;bottom:calc(12px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));z-index:850;background:var(--deep);color:#fff;border-radius:20px;padding:14px;display:none;box-shadow:var(--shadow)}
 #pickBar p{margin:0 0 10px;font-weight:900;font-size:17px;text-align:center;line-height:1.35}
@@ -152,7 +152,8 @@ label.lbl{display:block;font-weight:800;margin:14px 0 6px;font-size:14.5px}
 #modal{position:fixed;inset:0;z-index:900;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;padding:20px}
 #modalCard{background:var(--card);border-radius:20px;padding:20px;max-width:420px;width:100%}
 #modalCard h3{margin:0 0 8px;font-size:20px}
-#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(90px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));z-index:950;background:#14231a;color:#fff;font-weight:800;border-radius:999px;padding:13px 20px;box-shadow:var(--shadow);display:none;max-width:92vw;text-align:center}
+#toast{position:fixed;left:50%;transform:translateX(-50%);top:calc(226px + env(safe-area-inset-top,0px));z-index:950;background:#14231a;color:#fff;font-weight:800;border-radius:18px;padding:12px 18px;box-shadow:var(--shadow);display:none;max-width:92vw;text-align:center;pointer-events:none;line-height:1.35}
+body.navigating #toast{top:auto;bottom:calc(96px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
 .pinMeWrap{width:34px;height:34px;position:relative}
 .pinMe{position:absolute;left:6px;top:6px;width:22px;height:22px;border-radius:50%;background:var(--blue);border:4px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.45)}
 .meArrow{position:absolute;inset:0;display:none;align-items:flex-start;justify-content:center;color:var(--blue);font-size:15px;text-shadow:0 1px 2px #fff}
@@ -239,7 +240,7 @@ label.lbl{display:block;font-weight:800;margin:14px 0 6px;font-size:14.5px}
   </nav>
 
   <div id="sheetScroll">
-<div id="gpsHelp"><button id="btnGpsHelpClose" aria-label="Fechar aviso">✖</button><p id="gpsHelpText"></p><div class="row"><button id="btnGpsRetry" class="primary">🎯 Tentar de novo</button><button id="btnMarkOriginTop" class="yellow">📌 Marcar minha posição no mapa</button></div></div>
+<div id="gpsHelp"><button id="btnGpsHelpClose" aria-label="Fechar aviso">✖</button><p id="gpsHelpText"></p><div class="row"><button id="btnGpsRetry" class="primary">✅ Já permiti, tentar de novo</button><button id="btnMarkOriginTop" class="yellow">📌 Marcar minha posição no mapa</button></div></div>
   <div id="routeInfo">
     <div class="stat"><b id="rDist">—</b><span>distância</span></div>
     <div class="stat"><b id="rTime">—</b><span id="rTimeLbl">de bike</span></div>
@@ -336,6 +337,7 @@ label.lbl{display:block;font-weight:800;margin:14px 0 6px;font-size:14.5px}
   </div>
 
   <div class="panel" id="panel-ajustes">
+    <div class="switchRow"><span id="gpsStateLine">🎯 GPS: procurando…</span><button id="btnGpsSettings">Tentar de novo</button></div>
     <div class="switchRow"><span>🔊 Voz de orientação</span><button id="swVoice">Ligada</button></div>
     <div class="switchRow"><span>📳 Vibração de aviso</span><button id="swVib">Ligada</button></div>
     <div class="switchRow"><span>🌙 Tema escuro</span><button id="swTheme">Desligado</button></div>
@@ -418,14 +420,25 @@ let meMarker=null,originMarker=null,destMarker=null,routeLine=null,altLines=[],a
 let me=null,origin=null,originIsGps=false,dest=null,route=null,alternatives=[],warnings=[],tapMode=null,navigating=false;
 let watchId=null,wakeLock=null,lastRecalc=0,offCount=0,spoken={},warnToken=0,excludePoint=null;
 let gpsState="idle",gpsTimer=null,originSource=null,mapMovedByUser=false;
+let permState="unknown",permObj=null,gpsHelpShown=false,userDragging=false,lastToastMsg="",lastToastAt=0;
 let lastKnown=store.get("lastPos",null);
 if(!lastKnown||typeof lastKnown.lat!=="number"||typeof lastKnown.lng!=="number")lastKnown=null;
-map.on("dragstart",()=>{mapMovedByUser=true});
+map.on("dragstart",()=>{mapMovedByUser=true;userDragging=true});
+map.on("move",()=>{if(userDragging&&originSource==="center"&&originMarker&&!navigating)originMarker.setLatLng(map.getCenter())});
+map.on("moveend",()=>{
+  if(userDragging&&originSource==="center"&&!navigating){const c=map.getCenter();setOrigin({lat:c.lat,lng:c.lng},"center")}
+  userDragging=false;
+});
 const destIcon=L.divIcon({className:"",html:'<div class="pinDest">🏁</div>',iconSize:[34,34],iconAnchor:[17,30]});
 const meIcon=L.divIcon({className:"",html:'<div class="pinMeWrap"><div class="meArrow" id="meArrow">▲</div><div class="pinMe"></div></div>',iconSize:[34,34],iconAnchor:[17,17]});
 
-function toast(msg){const t=$("toast");t.textContent=msg;t.style.display="block";clearTimeout(t._h);t._h=setTimeout(()=>t.style.display="none",3600)}
-function status(msg){$("status").textContent=msg}
+function toast(msg){
+  const now=Date.now();
+  if(msg===lastToastMsg&&now-lastToastAt<5000)return;
+  lastToastMsg=msg;lastToastAt=now;
+  const t=$("toast");t.textContent=msg;t.style.display="block";clearTimeout(t._h);t._h=setTimeout(()=>t.style.display="none",3400);
+}
+function status(msg){if($("status").textContent!==msg)$("status").textContent=msg}
 function esc(s){return String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function fmtDist(m){return m<950?Math.round(m/10)*10+" m":(m/1000).toFixed(1).replace(".",",")+" km"}
 function fmtTime(s){const min=Math.max(1,Math.round(s/60));return min<60?min+" min":Math.floor(min/60)+" h "+(min%60)+" min"}
@@ -466,7 +479,7 @@ function setOrigin(p,source){
   if(source==="manual"||source==="center"){
     if(!originMarker)originMarker=L.marker([p.lat,p.lng],{icon:L.divIcon({className:"",html:'<div class="pinDest">📌</div>',iconSize:[34,34],iconAnchor:[17,30]})}).addTo(map);
     else{originMarker.setLatLng([p.lat,p.lng]);if(!map.hasLayer(originMarker))originMarker.addTo(map)}
-    $("originLine").textContent=source==="center"?"📌 Sua posição: centro do mapa (provisória)":"📌 Sua posição: marcada por você no mapa";
+    $("originLine").textContent=source==="center"?"📌 Sua posição: centro do mapa (ajuste tocando no mapa 📌)":"📌 Sua posição: marcada por você no mapa";
   }else{
     if(originMarker&&map.hasLayer(originMarker))map.removeLayer(originMarker);
     if(!meMarker)meMarker=L.marker([p.lat,p.lng],{icon:meIcon}).addTo(map);else meMarker.setLatLng([p.lat,p.lng]);
@@ -474,30 +487,50 @@ function setOrigin(p,source){
   }
   updateRouteBtn();
 }
-function showGpsHelp(text){
-  if(navigating){toast(text);const w=$("navWarn");w.style.display="block";w.textContent=text;return}
-  $("gpsHelpText").textContent=text;
+function updateGpsLine(){
+  const el=$("gpsStateLine");if(!el)return;
+  el.textContent = me ? "🎯 GPS: ligado ✅" :
+    permState==="denied" ? "🚫 GPS: permissão bloqueada (a rota usa o centro do mapa 📌)" :
+    permState==="granted" ? "🎯 GPS: permitido, procurando sinal…" :
+    gpsState==="asking" ? "🎯 GPS: procurando… (a rota já funciona 📌)" :
+    "🎯 GPS: sem sinal agora (a rota já funciona 📌)";
+}
+/* A origem NUNCA falta: GPS > marcada > última conhecida > centro do mapa.
+   Assim Traçar rota e Navegar funcionam sempre, mesmo sem permissão de GPS. */
+function ensureOrigin(){
+  if(me&&originSource!=="manual"){if(originSource!=="gps")setOrigin(me,"gps");return origin}
+  if(origin)return origin;
+  if(lastKnown){setOrigin({lat:lastKnown.lat,lng:lastKnown.lng},"last");return origin}
+  const c=map.getCenter();
+  setOrigin({lat:c.lat,lng:c.lng},"center");
+  return origin;
+}
+function showGpsHelp(force){
+  // UM aviso só, com o passo a passo exato — nunca empilha nem repete a cada toque
+  if(navigating)return;
+  if(gpsHelpShown&&!force)return;
+  gpsHelpShown=true;
+  $("gpsHelpText").textContent="🚫 A localização está bloqueada para o app, por isso o pedido de permissão não aparece.\n\nPara liberar:\nConfigurações do celular > Apps > Rotas > Permissões > Localização > Permitir\n\nSe você abre pelo Chrome:\ntoque no cadeado 🔒 ao lado do endereço > Permissões > Localização > Permitir\n\nEnquanto isso, a rota já funciona usando o centro do mapa 📌 — arraste o mapa até onde você está.";
   $("gpsHelp").style.display="block";
   document.body.classList.add("helpOn");
-  $("sheetScroll").scrollTop=0; // cartão no topo da área rolável, abas continuam visíveis
+  $("sheetScroll").scrollTop=0;
 }
 function hideGpsHelp(){const was=$("gpsHelp").style.display==="block";$("gpsHelp").style.display="none";document.body.classList.remove("helpOn");if(was)$("sheetScroll").scrollTop=0}
 function gpsError(err){
-  if(me&&Date.now()-(lastKnown&&lastKnown.at||0)<60000)return; // já tem posição fresca
+  if(me)return; // já tem posição real: erro antigo não muda nada
+  ensureOrigin(); // rota funciona já, sem esperar o GPS
   if(err&&err.code===1){
-    gpsState="denied";
-    status("🚫 Permissão de localização negada.");
-    showGpsHelp("🚫 Permissão de localização negada. Libere em Ajustes do Android → Apps → Rotas → Permissões → Localização → Permitir e toque em “Tentar de novo”. Ou marque sua posição no mapa.");
+    gpsState="denied";permState="denied";
+    status("Para onde você vai? Digite ou dite o endereço 🎤"); // o aviso único é o cartão com o passo a passo
+    showGpsHelp(false);
   }else if(err&&err.code===3){
     gpsState="timeout";
-    status("⏳ O GPS demorou para responder — você não precisa esperar.");
-    showGpsHelp("⏳ O GPS demorou para responder. Tente de novo a céu aberto ou marque sua posição no mapa — com ela e o destino, “Traçar rota” e “Navegar” funcionam.");
+    status("⏳ GPS demorou — usando "+(originSource==="last"?"sua última posição":"o centro do mapa")+" 📌 A rota já funciona.");
   }else{
     gpsState="unavailable";
-    status("📡 GPS indisponível agora — marque sua posição no mapa.");
-    showGpsHelp("📡 Não consegui pegar o GPS agora. Tente de novo ou marque sua posição no mapa — com ela e o destino, a rota funciona.");
+    status("📡 GPS sem sinal agora — usando "+(originSource==="last"?"sua última posição":"o centro do mapa")+" 📌 A rota já funciona.");
   }
-  if(!origin)$("originLine").textContent="🎯 Sua posição: ainda não achada — toque em 🎯 ou marque no mapa 📌";
+  updateGpsLine();
 }
 let restoredCalcDone=false;
 function onPos(pos){
@@ -505,51 +538,63 @@ function onPos(pos){
   me={lat:pos.coords.latitude,lng:pos.coords.longitude};
   lastKnown={lat:me.lat,lng:me.lng,at:Date.now()};
   store.set("lastPos",lastKnown);
-  gpsState="ok";clearTimeout(gpsTimer);hideGpsHelp();
+  gpsState="ok";permState="granted";clearTimeout(gpsTimer);hideGpsHelp();gpsHelpShown=false;
   const spd=pos.coords.speed!=null&&pos.coords.speed>=0?Math.round(pos.coords.speed*3.6):null;
   if(!meMarker)meMarker=L.marker([me.lat,me.lng],{icon:meIcon}).addTo(map);else meMarker.setLatLng([me.lat,me.lng]);
   const arrow=document.getElementById("meArrow");
   if(arrow&&pos.coords.heading!=null&&!isNaN(pos.coords.heading)){arrow.style.display="flex";arrow.style.transform="rotate("+pos.coords.heading+"deg)"}
-  if(navigating||originSource!=="manual"&&originSource!=="center")setOrigin(me,"gps");
-  else $("originLine").textContent="📌 Posição marcada no mapa em uso — GPS achou você, toque no 🎯 para usar o GPS";
+  const prevSource=originSource,prevOrigin=origin;
+  if(originSource!=="manual"){
+    setOrigin(me,"gps");
+    if(first&&(prevSource==="center"||prevSource==="last"))status("GPS achou você 🎯");
+    if(first&&dest&&!navigating&&(!route||(prevOrigin&&hav(prevOrigin,me)>250)))calcRoute(true);
+  }else $("originLine").textContent="📌 Posição marcada no mapa em uso — GPS achou você, toque no 🎯 para usar o GPS";
   $("speedBox").style.display="block";$("speedVal").textContent=spd==null?"—":spd;
   if(navigating){map.setView([me.lat,me.lng],Math.max(map.getZoom(),16));updateNav(spd)}
-  else if(first&&dest&&!route&&!restoredCalcDone){restoredCalcDone=true;calcRoute(true)}
-  updateRouteBtn();
+  updateGpsLine();updateRouteBtn();
 }
 function requestGps(center,force){
   if(!("geolocation" in navigator)){
-    gpsState="unavailable";
-    status("📡 Este aparelho/navegador não tem GPS.");
-    showGpsHelp("📡 Este aparelho/navegador não tem GPS. Marque sua posição no mapa — com ela e o destino, a rota funciona.");
-    return;
+    gpsState="unavailable";ensureOrigin();
+    status("📡 Este aparelho não tem GPS — a rota funciona pelo centro do mapa 📌");
+    updateGpsLine();return;
   }
-  if(watchId!=null&&!force){if(center&&me)map.setView([me.lat,me.lng],16);return}
-  if(watchId!=null&&force){try{navigator.geolocation.clearWatch(watchId)}catch(e){}watchId=null}
+  if(me){if(center)map.setView([me.lat,me.lng],16);return}
+  if(watchId!=null&&!force)return; // já procurando: não empilha pedidos
+  if(watchId!=null){try{navigator.geolocation.clearWatch(watchId)}catch(e){}watchId=null}
   gpsState="asking";
-  status(me?"🎯 Atualizando seu GPS…":"🎯 Pedindo permissão e procurando seu GPS…");
-  if(!origin)$("originLine").textContent="🎯 Sua posição: pedindo permissão / procurando o GPS…";
+  status("🎯 Procurando seu GPS… a rota já funciona 📌");
+  updateGpsLine();
   if(navigator.permissions&&navigator.permissions.query){
     navigator.permissions.query({name:"geolocation"}).then(st=>{
+      permState=st.state;updateGpsLine();
+      if(permObj!==st){permObj=st;try{st.onchange=()=>{
+        permState=st.state;updateGpsLine();
+        if(st.state==="granted"&&!me){gpsHelpShown=false;hideGpsHelp();requestGps(false,true)}
+        else if(st.state==="denied"&&!me)gpsError({code:1});
+      }}catch(e){}}
       if(st.state==="denied"&&!me)gpsError({code:1});
-      else if(st.state==="prompt"&&!me)status("🎯 Toque em “Permitir” para o app usar sua localização.");
+      else if(st.state==="prompt"&&!me)status("🎯 Se aparecer o pedido, toque em “Permitir”. A rota já funciona 📌");
     }).catch(()=>{});
   }
-  const ok=p=>{const first=!me;onPos(p);if(center&&first)map.setView([me.lat,me.lng],16);if(first&&!dest&&!navigating)status("✅ GPS ligado. Para onde você vai?")};
-  try{navigator.geolocation.getCurrentPosition(ok,gpsError,{enableHighAccuracy:true,maximumAge:10000,timeout:15000})}catch(e){}
-  watchId=navigator.geolocation.watchPosition(ok,gpsError,{enableHighAccuracy:true,maximumAge:5000,timeout:30000});
+  const ok=p=>{const first=!me;onPos(p);if(center&&first&&me)map.setView([me.lat,me.lng],16);if(first&&!dest&&!navigating)status("✅ GPS ligado. Para onde você vai?")};
+  const err=e=>{if(e&&e.code===1)gpsError(e)}; // demora (3) quem trata é o relógio abaixo, sem travar nada
+  try{navigator.geolocation.getCurrentPosition(ok,err,{enableHighAccuracy:false,maximumAge:60000,timeout:8000})}catch(e){}
+  try{watchId=navigator.geolocation.watchPosition(ok,err,{enableHighAccuracy:true,maximumAge:5000,timeout:60000})}catch(e){}
   clearTimeout(gpsTimer);
   gpsTimer=setTimeout(()=>{
     if(!me&&gpsState==="asking")gpsError({code:3});
-  },14000);
+  },8000);
 }
 function startWatch(center){requestGps(center,false)}
 $("btnGps").onclick=()=>{
-  hideGpsHelp();
   if(me){setOrigin(me,"gps");map.setView([me.lat,me.lng],16);status("🎯 Você está aqui (GPS).");if(dest&&!route)calcRoute();return}
-  requestGps(true,true);
+  hideGpsHelp();
+  requestGps(true,true); // pedido novo de verdade, sem estado antigo preso
+  if(permState==="denied")setTimeout(()=>{if(!me)showGpsHelp(true)},600);
 };
-$("btnGpsRetry").onclick=()=>{hideGpsHelp();requestGps(true,true)};
+$("btnGpsRetry").onclick=()=>{hideGpsHelp();gpsHelpShown=false;requestGps(true,true);setTimeout(()=>{if(!me&&permState==="denied")showGpsHelp(true)},1200)};
+$("btnGpsSettings").onclick=()=>{hideGpsHelp();gpsHelpShown=false;requestGps(true,true);setTimeout(()=>{if(!me&&permState==="denied")showGpsHelp(true)},1200)};
 $("btnGpsHelpClose").onclick=hideGpsHelp;
 
 /* marcar no mapa: origem, destino ou alerta, com o mapa livre na tela */
@@ -576,7 +621,6 @@ function handlePick(p,fromCenter){
     hideGpsHelp();
     setOrigin(p,fromCenter?"center":"manual");
     status("📌 Sua posição marcada no mapa."+(dest?" Traçando a rota…":" Agora escolha o destino."));
-    toast("📌 Posição marcada — já dá para traçar a rota");
     if(dest)calcRoute();
   }
   else if(kind==="alert")addAlert(p);
@@ -716,6 +760,7 @@ $("btnMic").onclick=()=>{
 
 /* ---------- destino / origem ---------- */
 function setDest(d,fromStop){
+  ensureOrigin(); // captura a origem (centro/última/GPS) ANTES de o mapa pular para o destino
   dest=d;excludePoint=null;restoredCalcDone=false;
   store.set("lastDest",{lat:d.lat,lng:d.lng,label:d.label,addr:d.addr||""});
   if(destMarker)destMarker.setLatLng([d.lat,d.lng]);else destMarker=L.marker([d.lat,d.lng],{icon:destIcon}).addTo(map);
@@ -723,36 +768,24 @@ function setDest(d,fromStop){
   if(!navigating)map.setView([d.lat,d.lng],Math.max(map.getZoom(),15));
   if(!fromStop){recents=[{lat:d.lat,lng:d.lng,label:d.label,addr:d.addr}].concat(recents.filter(r=>r.label!==d.label||Math.abs(r.lat-d.lat)>1e-5)).slice(0,8);saveAll();renderPlaces()}
   clearRoute();updateRouteBtn();
-  if(origin){status("Destino marcado — traçando rota "+mode().icon+" "+mode().label+"…");calcRoute()}
-  else{
-    status("Destino marcado. Falta sua posição: toque no 🎯 ou marque no mapa 📌.");
-    showGpsHelp("🏁 Destino marcado! Falta sua posição: tente o GPS ou marque onde você está no mapa.");
-    requestGps(false,false);
-  }
+  status("Destino marcado — traçando rota "+mode().icon+" "+mode().label+"…");
+  calcRoute();
 }
 function updateRouteBtn(){
-  // nunca botão morto: os dois sempre respondem ao toque e explicam o que falta
   $("btnRoute").disabled=false;$("btnGo").disabled=false;
-  $("btnRoute").classList.toggle("waiting",!(origin&&dest));
-  $("btnGo").classList.toggle("waiting",!route);
+  $("btnRoute").classList.toggle("waiting",!dest);
+  $("btnGo").classList.toggle("waiting",!dest);
   $("btnRoute").textContent="🧭 Traçar rota "+mode().icon+" "+mode().label;
-  $("btnGo").textContent=route?"▶️ Navegar":(origin&&dest?"▶️ Traçar e navegar":"▶️ Navegar");
+  $("btnGo").textContent=route?"▶️ Navegar":(dest?"▶️ Traçar e navegar":"▶️ Navegar");
   $("rTimeLbl").textContent=mode().timeLbl;
 }
 function explainMissing(){
   if(!dest){
     status("🏁 Falta o destino: digite ou dite o endereço 🎤, ou toque no 📍 e depois no mapa.");
-    toast("Falta o destino 🏁 — digite o endereço ou toque no 📍");
     $("q").focus();
     return true;
   }
-  if(!origin){
-    status("🎯 Falta sua posição: toque no 🎯 para o GPS ou marque no mapa 📌.");
-    toast("Falta sua posição — toque em 🎯 ou marque no mapa 📌");
-    showGpsHelp("🎯 Falta sua posição para traçar a rota. Tente o GPS (toque em “Permitir” se ele pedir) ou marque onde você está no mapa.");
-    requestGps(false,false);
-    return true;
-  }
+  ensureOrigin(); // sem GPS, usa última posição ou centro do mapa — nunca trava
   return false;
 }
 function clearRoute(){
@@ -932,6 +965,8 @@ function drawRoute(rt,fit){
   if(rt.hasHighway&&(settings.mode==="bike"||settings.mode==="ape"))extra+="<br>⚠️ Atenção: trecho por via grande/movimentada.";
   if(big.length)extra+="<br>⚠️ Passa por avenida grande/movimentada: <b>"+esc(big.map(b=>b.name).join(", "))+"</b>. Redobre o cuidado.";
   if(excludePoint)extra+="<br>🚧 Recalculada evitando o ponto que você reportou.";
+  if(originSource==="center")extra+="<br>📌 Saindo do <b>centro do mapa</b> (posição provisória, sem GPS). Se não é onde você está, arraste o mapa até você ou toque em 📌 Marcar no mapa e trace de novo.";
+  else if(originSource==="last")extra+="<br>🎯 Saindo da sua <b>última posição conhecida</b> enquanto o GPS procura. Quando ele achar você, a origem troca sozinha.";
   let html='<div id="routeWarn">'+extra+"</div>";
   if(alternatives.length>1){
     html+='<label class="lbl">Caminhos encontrados (toque para trocar)</label><div class="row" id="altRow">';
@@ -954,7 +989,12 @@ function drawRoute(rt,fit){
   computeWarnings(rt);
 }
 async function calcRoute(silent){
-  if(!origin||!dest){if(!silent)explainMissing();return false}
+  if(!dest){if(!silent)explainMissing();return false}
+  ensureOrigin();
+  if(originSource!=="gps"&&hav(origin,dest)<25){
+    status("📌 Sua posição está no mesmo ponto do destino. Arraste o mapa até onde você está (ou toque em 📌 Marcar no mapa) e trace de novo.");
+    return false;
+  }
   if(!navigator.onLine){status("📴 Sem internet: não dá para calcular a rota agora.");return false}
   if(!silent)status(mode().icon+" Calculando rota de "+mode().label.toLowerCase()+"…");
   $("btnRoute").disabled=true;
@@ -962,7 +1002,7 @@ async function calcRoute(silent){
     try{alternatives=await fetchValhalla(origin,dest)}
     catch(e1){alternatives=await fetchOsrm(origin,dest)}
     drawRoute(alternatives[0],!navigating);
-    status("✅ Rota "+mode().icon+" pronta: "+fmtDist(route.distance)+", uns "+fmtTime(route.duration)+", chegada "+fmtClock(new Date(Date.now()+route.duration*1000))+".");
+    status("✅ Rota "+mode().icon+" pronta: "+fmtDist(route.distance)+", uns "+fmtTime(route.duration)+", chegada "+fmtClock(new Date(Date.now()+route.duration*1000))+"."+(originSource==="center"?" Saindo do centro do mapa 📌":originSource==="last"?" Saindo da última posição 🎯":""));
     return true;
   }catch(e){
     clearRoute();
@@ -1089,7 +1129,16 @@ async function keepAwake(on){
     else if(!on&&wakeLock){await wakeLock.release();wakeLock=null}
   }catch(e){/* aparelho não permitiu: segue sem travar */}
 }
-document.addEventListener("visibilitychange",()=>{if(navigating&&document.visibilityState==="visible")keepAwake(true)});
+document.addEventListener("visibilitychange",()=>{
+  if(document.visibilityState!=="visible")return;
+  if(navigating)keepAwake(true);
+  if(!me&&permState==="denied"&&navigator.permissions&&navigator.permissions.query){
+    navigator.permissions.query({name:"geolocation"}).then(st=>{
+      permState=st.state;updateGpsLine();
+      if(st.state!=="denied"){gpsHelpShown=false;hideGpsHelp();requestGps(false,true)}
+    }).catch(()=>{});
+  }
+});
 function routeProgress(){
   const cum=cumDistances(route.coords);
   let best=1e12,idx=0;
@@ -1144,15 +1193,14 @@ function updateNav(spd){
     if(offCount>=2&&Date.now()-lastRecalc>15000){
       lastRecalc=Date.now();offCount=0;
       toast("Você saiu da rota — recalculando "+mode().icon);speak("Recalculando rota.");
-      origin=me;originIsGps=true;calcRoute(true);
+      setOrigin(me,"gps");calcRoute(true);
     }
   }else offCount=0;
 }
 async function startNav(){
   if(explainMissing())return;
   if(!route){status("🧭 Traçando a rota para navegar…");const ok=await calcRoute();if(!ok)return}
-  if(!me)me={lat:origin.lat,lng:origin.lng}; // posição marcada/última conhecida enquanto o GPS procura
-  navigating=true;spoken={};
+  navigating=true;spoken={};document.body.classList.add("navigating");
   $("topbar").style.display="none";$("sheet").style.display="none";$("navCard").style.display="block";$("fabs").style.top="300px";
   history.pushState({nav:1},"");
   startWatch(false);keepAwake(true);
@@ -1166,11 +1214,11 @@ async function startNav(){
   requestGps(false,false);
   speak("Rota de "+mode().label.toLowerCase()+" iniciada. "+fmtDist(route.distance)+", cerca de "+fmtTime(route.duration)+", chegada às "+fmtClock(new Date(Date.now()+route.duration*1000))+". "+(first?first.text:""));
   buzz(150);
-  if(originSource==="manual"||originSource==="center")toast("📌 Navegando da posição marcada — o GPS continua procurando 🎯");
-  else if(originSource==="last")toast("🎯 Navegando da última posição — procurando o GPS…");
+  if(!me&&(originSource==="manual"||originSource==="center"))toast("📌 Navegando da posição do mapa — o GPS continua procurando 🎯");
+  else if(!me&&originSource==="last")toast("🎯 Navegando da última posição — procurando o GPS…");
 }
 function stopNav(){
-  navigating=false;keepAwake(false);
+  navigating=false;document.body.classList.remove("navigating");keepAwake(false);
   $("topbar").style.display="";$("sheet").style.display="";$("navCard").style.display="none";$("fabs").style.top="";
   $("reportMenu").style.display="none";$("battery").style.display="none";
   if("speechSynthesis" in window)speechSynthesis.cancel();
@@ -1178,7 +1226,7 @@ function stopNav(){
 }
 $("btnGo").onclick=startNav;
 $("btnStopNav").onclick=()=>{stopNav();toast("Navegação parada")};
-$("btnRecalc").onclick=async()=>{if(me){origin=me;originIsGps=true}speak("Recalculando rota.");toast("Recalculando rota "+mode().icon+"…");await calcRoute(true);if(route)speak("Rota recalculada. "+fmtDist(route.distance)+", chegada às "+fmtClock(new Date(Date.now()+route.duration*1000))+".")};
+$("btnRecalc").onclick=async()=>{if(me)setOrigin(me,"gps");else ensureOrigin();speak("Recalculando rota.");toast("Recalculando rota "+mode().icon+"…");await calcRoute(true);if(route)speak("Rota recalculada. "+fmtDist(route.distance)+", chegada às "+fmtClock(new Date(Date.now()+route.duration*1000))+".")};
 $("btnVoiceNav").onclick=()=>{settings.voice=!settings.voice;saveAll();renderSettings();toast(settings.voice?"🔊 Voz ligada":"🔇 Voz desligada");if(settings.voice)speak("Voz ligada.")};
 $("btnDoneNav").onclick=()=>{if(destIsNextStop())completeStop(0)};
 $("btnBattery").onclick=()=>{$("battery").style.display="flex";toast("Tela economizando — a voz continua 🔋")};
@@ -1186,8 +1234,8 @@ $("battery").onclick=()=>{$("battery").style.display="none"};
 
 /* ---------- reportar durante a rota ---------- */
 $("btnReport").onclick=()=>{
-  if(!me&&origin)me={lat:origin.lat,lng:origin.lng};
-  if(!me){toast("Sem posição ainda — marque onde você está no mapa 📌");requestGps(false,false);return}
+  ensureOrigin();
+  if(!me&&!origin){toast("Sem posição ainda — marque onde você está no mapa 📌");return}
   $("reportMenu").style.display="block";history.pushState({report:1},"");
 };
 $("reportCancel").onclick=()=>{$("reportMenu").style.display="none"};
@@ -1195,13 +1243,14 @@ document.querySelectorAll("[data-report]").forEach(b=>{
   b.onclick=()=>{
     $("reportMenu").style.display="none";
     const type=b.dataset.report;
-    alerts.unshift({type,lat:me.lat,lng:me.lng,at:Date.now()});saveAll();renderAlerts();
+    const rp=me||origin;
+    alerts.unshift({type,lat:rp.lat,lng:rp.lng,at:Date.now()});saveAll();renderAlerts();
     const info=ALERTS[type];
     toast(info.icon+" "+info.label+" salvo neste ponto");buzz(150);
     speak(info.label+" marcado.");
     if(type==="fechada"||type==="perigo"||type==="rua"){
       confirmBox("Recalcular evitando aqui?","Vou traçar outra rota "+mode().icon+" "+mode().label+" desviando deste ponto que você reportou.",async()=>{
-        excludePoint={lat:me.lat,lng:me.lng};origin=me;originIsGps=true;
+        excludePoint={lat:rp.lat,lng:rp.lng};if(me)setOrigin(me,"gps");else ensureOrigin();
         speak("Recalculando rota, evitando o ponto reportado.");
         const ok=await calcRoute(true);
         if(ok)speak("Nova rota pronta. "+fmtDist(route.distance)+".");
@@ -1334,7 +1383,7 @@ function addAlert(p){
 }
 $("btnAlert").onclick=()=>{
   if(me){addAlert(me)}
-  else{startPick("alert");requestGps(false,false)}
+  else{startPick("alert")}
 };
 $("btnAlertTap").onclick=()=>startPick("alert");
 
@@ -1537,30 +1586,30 @@ window.addEventListener("offline",()=>status("📴 Sem internet agora. O mapa j�
 window.addEventListener("online",()=>status("✅ Internet de volta."));
 
 /* ---------- início: retoma paradas/destino salvos ---------- */
-renderModes();renderStops();renderPlaces();renderAlerts();renderDay();renderSettings();renderPlaylist();updateRouteBtn();
+renderModes();renderStops();renderPlaces();renderAlerts();renderDay();renderSettings();renderPlaylist();updateRouteBtn();updateGpsLine();
+if(lastKnown){
+  setOrigin({lat:lastKnown.lat,lng:lastKnown.lng},"last"); // última posição vale mesmo antiga: melhor que travar
+  map.setView([lastKnown.lat,lastKnown.lng],15);
+}
 const lastDest=store.get("lastDest",null);
 if(stops.length){
   dest=stops[0];
   destMarker=L.marker([dest.lat,dest.lng],{icon:destIcon}).addTo(map);
   $("destLine").innerHTML="🏁 "+esc(dest.label)+"<small>Próxima parada da sua lista</small>";
   map.setView([dest.lat,dest.lng],14);updateRouteBtn();
-  status("Você tem "+stops.length+" parada(s) salva(s). Toque no 🎯 para ligar o GPS e traçar a rota "+mode().icon+" "+mode().label+".");
+  status("Você tem "+stops.length+" parada(s) salva(s). Toque em 🧭 Traçar rota — já funciona, o GPS procura em segundo plano 🎯");
 }else if(lastDest&&lastDest.lat){
   dest=lastDest;
   destMarker=L.marker([dest.lat,dest.lng],{icon:destIcon}).addTo(map);
-  $("destLine").innerHTML="🏁 "+esc(dest.label)+"<small>Último destino salvo — toque no 🎯 para retomar a rota</small>";
+  $("destLine").innerHTML="🏁 "+esc(dest.label)+"<small>Último destino salvo</small>";
   map.setView([dest.lat,dest.lng],14);updateRouteBtn();
-  status("Destino retomado: "+dest.label+". Ligando o GPS para traçar a rota "+mode().icon+"…");
+  status("Destino retomado: "+dest.label+". Toque em 🧭 Traçar rota — já funciona, o GPS procura em segundo plano 🎯");
 }
-if(lastKnown&&Date.now()-(lastKnown.at||0)<12*60*60*1000){
-  setOrigin({lat:lastKnown.lat,lng:lastKnown.lng},"last");
-  if(dest){restoredCalcDone=true;calcRoute(true)}
-  else map.setView([lastKnown.lat,lastKnown.lng],15);
-}
+if(dest&&origin){restoredCalcDone=true;calcRoute(true)}
 startWatch(false);
 setTimeout(()=>map.invalidateSize(),300);
 if("serviceWorker" in navigator&&location.protocol==="https:"){
-  navigator.serviceWorker.register("sw.js").catch(()=>navigator.serviceWorker.register("data:application/javascript;base64,Y29uc3QgQ0FDSEUgPSAicm90YXMtdjIiOwpjb25zdCBDT1JFID0gWyIuLyIsICIuL2luZGV4Lmh0bWwiLCAiLi9tYW5pZmVzdC53ZWJtYW5pZmVzdCIsICIuL2Fzc2V0cy9sZWFmbGV0LmNzcyIsICIuL2Fzc2V0cy9sZWFmbGV0LmpzIiwgIi4vaWNvbi0xOTIucG5nIiwgIi4vaWNvbi01MTIucG5nIl07CnNlbGYuYWRkRXZlbnRMaXN0ZW5lcigiaW5zdGFsbCIsIGUgPT4gewogIGUud2FpdFVudGlsKGNhY2hlcy5vcGVuKENBQ0hFKS50aGVuKGMgPT4gYy5hZGRBbGwoQ09SRSkpLnRoZW4oKCkgPT4gc2VsZi5za2lwV2FpdGluZygpKSk7Cn0pOwpzZWxmLmFkZEV2ZW50TGlzdGVuZXIoImFjdGl2YXRlIiwgZSA9PiB7CiAgZS53YWl0VW50aWwoY2FjaGVzLmtleXMoKS50aGVuKGtleXMgPT4gUHJvbWlzZS5hbGwoa2V5cy5maWx0ZXIoayA9PiBrICE9PSBDQUNIRSkubWFwKGsgPT4gY2FjaGVzLmRlbGV0ZShrKSkpKS50aGVuKCgpID0+IHNlbGYuY2xpZW50cy5jbGFpbSgpKSk7Cn0pOwpzZWxmLmFkZEV2ZW50TGlzdGVuZXIoImZldGNoIiwgZSA9PiB7CiAgY29uc3QgdXJsID0gbmV3IFVSTChlLnJlcXVlc3QudXJsKTsKICBpZiAoZS5yZXF1ZXN0Lm1ldGhvZCAhPT0gIkdFVCIpIHJldHVybjsKICAvLyBCdXNjYSBkZSBlbmRlcmXDp28gZSByb3RhOiBzZW1wcmUgcmVkZSAobnVuY2Egcm90YSB2ZWxoYSBmaW5naW5kbyBzZXIgbm92YSkKICBpZiAodXJsLmhvc3RuYW1lLmluY2x1ZGVzKCJub21pbmF0aW0iKSB8fCB1cmwuaG9zdG5hbWUuaW5jbHVkZXMoInJvdXRpbmcub3BlbnN0cmVldG1hcCIpIHx8IHVybC5ob3N0bmFtZS5pbmNsdWRlcygidmFsaGFsbGEiKSB8fCB1cmwuaG9zdG5hbWUuaW5jbHVkZXMoIm92ZXJwYXNzIikpIHJldHVybjsKICBpZiAodXJsLm9yaWdpbiA9PT0gc2VsZi5sb2NhdGlvbi5vcmlnaW4pIHsKICAgIGUucmVzcG9uZFdpdGgoY2FjaGVzLm1hdGNoKGUucmVxdWVzdCkudGhlbihoaXQgPT4gaGl0IHx8IGZldGNoKGUucmVxdWVzdCkudGhlbihyZXMgPT4gewogICAgICBjb25zdCBjb3B5ID0gcmVzLmNsb25lKCk7CiAgICAgIGNhY2hlcy5vcGVuKENBQ0hFKS50aGVuKGMgPT4gYy5wdXQoZS5yZXF1ZXN0LCBjb3B5KSk7CiAgICAgIHJldHVybiByZXM7CiAgICB9KS5jYXRjaCgoKSA9PiBjYWNoZXMubWF0Y2goIi4vaW5kZXguaHRtbCIpKSkpOwogIH0KfSk7Cg==").catch(()=>{}));
+  navigator.serviceWorker.register("sw.js").catch(()=>navigator.serviceWorker.register("data:application/javascript;base64,Y29uc3QgQ0FDSEUgPSAicm90YXMtdjQiOwpjb25zdCBDT1JFID0gWyIuLyIsICIuL2luZGV4Lmh0bWwiLCAiLi9tYW5pZmVzdC53ZWJtYW5pZmVzdCIsICIuL2Fzc2V0cy9sZWFmbGV0LmNzcyIsICIuL2Fzc2V0cy9sZWFmbGV0LmpzIiwgIi4vaWNvbi0xOTIucG5nIiwgIi4vaWNvbi01MTIucG5nIl07CnNlbGYuYWRkRXZlbnRMaXN0ZW5lcigiaW5zdGFsbCIsIGUgPT4gewogIGUud2FpdFVudGlsKGNhY2hlcy5vcGVuKENBQ0hFKS50aGVuKGMgPT4gYy5hZGRBbGwoQ09SRSkpLnRoZW4oKCkgPT4gc2VsZi5za2lwV2FpdGluZygpKSk7Cn0pOwpzZWxmLmFkZEV2ZW50TGlzdGVuZXIoImFjdGl2YXRlIiwgZSA9PiB7CiAgZS53YWl0VW50aWwoY2FjaGVzLmtleXMoKS50aGVuKGtleXMgPT4gUHJvbWlzZS5hbGwoa2V5cy5maWx0ZXIoayA9PiBrICE9PSBDQUNIRSkubWFwKGsgPT4gY2FjaGVzLmRlbGV0ZShrKSkpKS50aGVuKCgpID0+IHNlbGYuY2xpZW50cy5jbGFpbSgpKSk7Cn0pOwpzZWxmLmFkZEV2ZW50TGlzdGVuZXIoImZldGNoIiwgZSA9PiB7CiAgY29uc3QgdXJsID0gbmV3IFVSTChlLnJlcXVlc3QudXJsKTsKICBpZiAoZS5yZXF1ZXN0Lm1ldGhvZCAhPT0gIkdFVCIpIHJldHVybjsKICAvLyBCdXNjYSBkZSBlbmRlcmXDp28gZSByb3RhOiBzZW1wcmUgcmVkZSAobnVuY2Egcm90YSB2ZWxoYSBmaW5naW5kbyBzZXIgbm92YSkKICBpZiAodXJsLmhvc3RuYW1lLmluY2x1ZGVzKCJub21pbmF0aW0iKSB8fCB1cmwuaG9zdG5hbWUuaW5jbHVkZXMoInJvdXRpbmcub3BlbnN0cmVldG1hcCIpIHx8IHVybC5ob3N0bmFtZS5pbmNsdWRlcygidmFsaGFsbGEiKSB8fCB1cmwuaG9zdG5hbWUuaW5jbHVkZXMoIm92ZXJwYXNzIikgfHwgdXJsLmhvc3RuYW1lLmluY2x1ZGVzKCJwaG90b24iKSkgcmV0dXJuOwogIGlmICh1cmwub3JpZ2luID09PSBzZWxmLmxvY2F0aW9uLm9yaWdpbikgewogICAgY29uc3QgaXNQYWdlID0gZS5yZXF1ZXN0Lm1vZGUgPT09ICJuYXZpZ2F0ZSIgfHwgdXJsLnBhdGhuYW1lLmVuZHNXaXRoKCIvIikgfHwgdXJsLnBhdGhuYW1lLmVuZHNXaXRoKCIvaW5kZXguaHRtbCIpOwogICAgaWYgKGlzUGFnZSkgewogICAgICAvLyBQw6FnaW5hOiByZWRlIHByaW1laXJvLCBwYXJhIGNvcnJlw6fDtWVzIGNoZWdhcmVtIGFvIGFwcCBpbnN0YWxhZG87IGNhY2hlIHPDsyBzZW0gaW50ZXJuZXQKICAgICAgZS5yZXNwb25kV2l0aChmZXRjaChlLnJlcXVlc3QpLnRoZW4ocmVzID0+IHsKICAgICAgICBjb25zdCBjb3B5ID0gcmVzLmNsb25lKCk7CiAgICAgICAgY2FjaGVzLm9wZW4oQ0FDSEUpLnRoZW4oYyA9PiBjLnB1dCgiLi9pbmRleC5odG1sIiwgY29weSkpOwogICAgICAgIHJldHVybiByZXM7CiAgICAgIH0pLmNhdGNoKCgpID0+IGNhY2hlcy5tYXRjaCgiLi9pbmRleC5odG1sIikpKTsKICAgICAgcmV0dXJuOwogICAgfQogICAgZS5yZXNwb25kV2l0aChjYWNoZXMubWF0Y2goZS5yZXF1ZXN0KS50aGVuKGhpdCA9PiBoaXQgfHwgZmV0Y2goZS5yZXF1ZXN0KS50aGVuKHJlcyA9PiB7CiAgICAgIGNvbnN0IGNvcHkgPSByZXMuY2xvbmUoKTsKICAgICAgY2FjaGVzLm9wZW4oQ0FDSEUpLnRoZW4oYyA9PiBjLnB1dChlLnJlcXVlc3QsIGNvcHkpKTsKICAgICAgcmV0dXJuIHJlczsKICAgIH0pLmNhdGNoKCgpID0+IGNhY2hlcy5tYXRjaCgiLi9pbmRleC5odG1sIikpKSk7CiAgfQp9KTsK").catch(()=>{}));
 }
 </script>
 </body>
